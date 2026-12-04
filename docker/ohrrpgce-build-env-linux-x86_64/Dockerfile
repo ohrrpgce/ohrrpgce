@@ -1,7 +1,7 @@
 # bobthehamster/ohrrpgce-build-env-linux-x86_64
 
 # Main image
-# NOTE: staying with Debian 11 means we have backwards compatability to 2005
+# NOTE: staying with Debian 11 means we have backwards compatability to 2012
 # If we switch to Debian 12, we lose backwards compatability for everything older
 # than Debian 12 (2023). We don't need to switch right now.
 FROM debian:11-slim
