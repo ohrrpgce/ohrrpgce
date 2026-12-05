@@ -278,7 +278,7 @@ class AutoTest(object):
                         self.quithelp("There are no local changes and you either didn't specify -r, or specified HEAD! Nothing to do.")
                 try:
                     run_command("git checkout -q %s" % rev)
-                    run_command(self.scons_command)
+                    run_command(self.opt.scons_command)
                     for f in self.plat.gamefiles:
                         dest = os.path.join(d, os.path.dirname(f))
                         if not os.path.isdir(dest):
@@ -299,7 +299,7 @@ class AutoTest(object):
             revfile.close()
 
     def prepare_current(self, d):
-        run_command(self.scons_command)
+        run_command(self.opt.scons_command)
     
     def run_rpg(self, rpg, dump_dir, ohrkey=None):
         print("======")
