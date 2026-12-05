@@ -116,12 +116,15 @@ This script can be used with 'git bisect run': it returns 0 on pass, 1 on fail o
         parser.add_option("--use-gdb",
                   action="store_true", dest="use_gdb", default=False,
                   help="Run with GDB instead of running the ohrrpgce binary directly")
+        parser.add_option("--scons-command", dest="scons_command", default="scons game",
+                  help="Optionally override the command used to compile game. Defaults to \"scons game\" but you could choose to add arguments like \"scons release=1 game\" or call a wrapper script. Whatever command you use actually does need to compile game.")
         (options, args) = parser.parse_args()
         self.rev = options.rev
         self.again = options.again
         self.anim = options.anim
         self.replay = options.replay
         self.use_gdb = options.use_gdb
+        self.scons_command = options.scons_command
         self.rpgs = args
         self.parser = parser
 
@@ -275,7 +278,7 @@ class AutoTest(object):
                         self.quithelp("There are no local changes and you either didn't specify -r, or specified HEAD! Nothing to do.")
                 try:
                     run_command("git checkout -q %s" % rev)
-                    run_command("scons game")
+                    run_command(self.scons_command)
                     for f in self.plat.gamefiles:
                         dest = os.path.join(d, os.path.dirname(f))
                         if not os.path.isdir(dest):
@@ -296,7 +299,7 @@ class AutoTest(object):
             revfile.close()
 
     def prepare_current(self, d):
-        run_command("scons game")
+        run_command(self.scons_command)
     
     def run_rpg(self, rpg, dump_dir, ohrkey=None):
         print("======")
