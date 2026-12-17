@@ -12,6 +12,8 @@ Feb ??? 2027 [Naricorn]
   *** Changes
 
   *** Bugfixes
+    * If battle targets were exactly 45° apart, cursor movement could be
+      strange including unreachable targets [Ralph]
 
   *** Stuff Only Developers Will Notice
     * Subversion has been retired. The main upstream repo is now

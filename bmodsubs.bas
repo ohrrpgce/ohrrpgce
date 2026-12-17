@@ -868,12 +868,10 @@ FUNCTION battle_target_arrows_sector_mask (inrange() as integer, byval d as inte
     sidedistance(i) = ABS(ydistance)
    END IF
    IF foredistance(i) > 0 THEN
-    'Angle in degrees from the forward direction. Always nonnegative
-    DIM angle as double = ATAN2(sidedistance(i), foredistance(i)) * 180 / M_PI
-    '? "angle from " & bslot(targ.pointer).pos & " to " & i & " " & bslot(i).pos & " is " & angle & " foredist " & foredistance(i) & " sidedist " & sidedistance(i) & IIF(angle <= 45, " IN SECTOR", "")
-    'WARNING: allowing angles >= 45 can result in unselectable targets
-    IF angle < 45 THEN
-     'To also allow targets within a 40x40 box:  ORELSE sidedistance(i) < 20
+    'The four sectors must exactly partition the plane (only Up/Down can move by 45° diagonals),
+    'otherwise targets could be unselectable, eg 4 targets in a square with one in the center.
+    'Not proven that this is sufficient to prevent that.
+    IF sidedistance(i) < foredistance(i) ORELSE (axis = 1 ANDALSO sidedistance(i) = foredistance(i)) THEN
      setbit inrange(), 0, i, 1
      count += 1
     END IF
@@ -907,13 +905,15 @@ SUB battle_target_arrows (byval d as integer, byval axis as integer, bslot() as 
  DIM foredistance(11) as integer
  DIM sidedistance(11) as integer
  DIM inrange(0) as integer
- DIM best as integer = 99999
+ DIM best as integer = INT_MAX
  IF battle_target_arrows_sector_mask(inrange(), d, axis, bslot(), targ, foredistance(), sidedistance()) THEN
-  'At least one target is in the sector, pick the closest
+  'At least one target is in the sector, pick the closest.
+  'Penalising sidedistance much more than this (e.g. fore^2 + 4*side^2) can make targets unselectable.
   FOR i as integer = 0 TO 11
    IF readbit(inrange(), 0, i) THEN
-    IF foredistance(i) < best THEN
-     best = foredistance(i)
+    DIM dist as integer = foredistance(i) * foredistance(i) + sidedistance(i) * sidedistance(i)
+    IF dist < best THEN
+     best = dist
      newptr = i
     END IF
    END IF
