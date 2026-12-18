@@ -852,14 +852,15 @@ SUB setbatcap (bat as BattleState, cap as string, byval captime as integer, byva
  bat.caption_delay = capdelay
 END SUB
 
-'This picks out the targets which are within a 90 degree wide sector in the
+'This picks out the targets which are within a strict 90 degree wide sector in the
 'specified direction. Returns number of in-range targets.
-FUNCTION battle_target_arrows_sector_mask (inrange() as integer, byval d as integer, byval axis as integer, bslot() as BattleSprite, targ as TargettingState, foredistance() as integer, sidedistance() as integer) as integer
+'distance(i) > 0 means the target is in the sector.
+FUNCTION battle_target_arrows_sector_mask (byval from as integer, byval d as integer, byval axis as integer, bslot() as BattleSprite, targ as TargettingState, foredistance() as integer, sidedistance() as integer, distance() as integer) as integer
  DIM as integer xdistance, ydistance, count
  FOR i as integer = 0 TO 11
   IF targ.mask(i) THEN
-   ydistance = bslot(i).y - bslot(targ.pointer).y
-   xdistance = bslot(i).x - bslot(targ.pointer).x
+   ydistance = bslot(i).y - bslot(from).y
+   xdistance = bslot(i).x - bslot(from).x
    IF axis THEN
     foredistance(i) = ydistance * d
     sidedistance(i) = ABS(xdistance)
@@ -871,8 +872,10 @@ FUNCTION battle_target_arrows_sector_mask (inrange() as integer, byval d as inte
     'The four sectors must exactly partition the plane (only Up/Down can move by 45° diagonals),
     'otherwise targets could be unselectable, eg 4 targets in a square with one in the center.
     'Not proven that this is sufficient to prevent that.
+    'Note, this excludes the looser 60°-to-side rule in battle_target_arrows.
     IF sidedistance(i) < foredistance(i) ORELSE (axis = 1 ANDALSO sidedistance(i) = foredistance(i)) THEN
-     setbit inrange(), 0, i, 1
+     'Penalising sidedistance much more than this (e.g. fore^2 + 4*side^2) can make targets unselectable.
+     distance(i) = foredistance(i) * foredistance(i) + sidedistance(i) * sidedistance(i)
      count += 1
     END IF
    END IF
@@ -881,41 +884,35 @@ FUNCTION battle_target_arrows_sector_mask (inrange() as integer, byval d as inte
  RETURN count
 END FUNCTION
 
-'Move targ.pointer, the target currently selected by the player, or turn on/off optional spread.
+'Returns the next target from slot `from` in a direction, or `from` if there is none.
+'Each move goes strictly forwards (or to a target at the same position).
 'axis: 0 for x (left/right), 1 for y (up/down) movement
 'd: -1 (left/up) or 1 (right/down)
-SUB battle_target_arrows (byval d as integer, byval axis as integer, bslot() as BattleSprite, targ as TargettingState, byval allow_spread as bool = NO)
- DIM newptr as integer = targ.pointer
+PRIVATE FUNCTION battle_target_in_direction (byval from as integer, byval d as integer, byval axis as integer, bslot() as BattleSprite, targ as TargettingState) as integer
+ DIM newptr as integer = from
 
  'First, special case for target at same position as current:
  'Right and Down keys loop over them from lowest to highest index, and Left and Up keys
  'from highest to lowest. Only after looping past the last one do we do normal target selection.
- DIM idx as integer = targ.pointer
+ DIM idx as integer = from
  FOR i as integer = 1 TO 11
   idx += d  'search through slots according to direction, but don't loop
   IF idx < 0 OR idx > UBOUND(targ.mask) THEN EXIT FOR
   IF targ.mask(idx) = NO THEN CONTINUE FOR
-  IF bslot(idx).pos = bslot(targ.pointer).pos THEN
-   targ.pointer = idx
-   EXIT SUB
-  END IF
+  IF bslot(idx).pos = bslot(from).pos THEN RETURN idx
  NEXT
 
  'Look for a nearby target within a 90 degree wide sector in the right direction
  DIM foredistance(11) as integer
  DIM sidedistance(11) as integer
- DIM inrange(0) as integer
+ DIM distance(11) as integer
  DIM best as integer = INT_MAX
- IF battle_target_arrows_sector_mask(inrange(), d, axis, bslot(), targ, foredistance(), sidedistance()) THEN
+ IF battle_target_arrows_sector_mask(from, d, axis, bslot(), targ, foredistance(), sidedistance(), distance()) THEN
   'At least one target is in the sector, pick the closest.
-  'Penalising sidedistance much more than this (e.g. fore^2 + 4*side^2) can make targets unselectable.
   FOR i as integer = 0 TO 11
-   IF readbit(inrange(), 0, i) THEN
-    DIM dist as integer = foredistance(i) * foredistance(i) + sidedistance(i) * sidedistance(i)
-    IF dist < best THEN
-     best = dist
-     newptr = i
-    END IF
+   IF distance(i) > 0 ANDALSO distance(i) < best THEN
+    best = distance(i)
+    newptr = i
    END IF
   NEXT i
  ELSE
@@ -932,6 +929,14 @@ SUB battle_target_arrows (byval d as integer, byval axis as integer, bslot() as 
    END IF
   NEXT i
  END IF 
+ RETURN newptr
+END FUNCTION
+
+'Move targ.pointer (the target currently selected by the player) or turn on/off optional spread.
+'axis: 0 for x (left/right), 1 for y (up/down) movement
+'d: -1 (left/up) or 1 (right/down)
+SUB battle_target_arrows (byval d as integer, byval axis as integer, bslot() as BattleSprite, targ as TargettingState, byval allow_spread as bool = NO)
+ DIM newptr as integer = battle_target_in_direction(targ.pointer, d, axis, bslot(), targ)
 
  IF newptr = targ.pointer THEN
   'Spread attack
@@ -941,7 +946,34 @@ SUB battle_target_arrows (byval d as integer, byval axis as integer, bslot() as 
    NEXT i
    targ.opt_spread = 2
   END IF
+  EXIT SUB
  END IF
+
+ 'Special case to be more lenient:
+ 'If the nearest target up to 60° off-axis is on the way to newptr (moving onwards from it
+ 'leads to newptr) then stop there first.
+ 'This can't make any target unreachable, because newptr remains reachable: a chain of such detours
+ 'must end at newptr since each has newptr as the next-within-45° target.
+ DIM foredistance(11) as integer
+ DIM sidedistance(11) as integer
+ DIM distance(11) as integer
+ battle_target_arrows_sector_mask targ.pointer, d, axis, bslot(), targ, foredistance(), sidedistance(), distance()
+ DIM as integer best = INT_MAX, nearer = -1
+ FOR i as integer = 0 TO 11
+  DIM as integer fore = foredistance(i), side = sidedistance(i)
+  'tan(60°)^2 = 3
+  IF fore > 0 ANDALSO side * side <= 3 * fore * fore THEN
+   DIM dist as integer = fore * fore + side * side
+   IF dist < best THEN
+    best = dist
+    nearer = i
+   END IF
+  END IF
+ NEXT i
+ IF nearer >= 0 THEN
+  IF battle_target_in_direction(nearer, d, axis, bslot(), targ) = newptr THEN newptr = nearer
+ END IF
+
  targ.pointer = newptr
 END SUB
 

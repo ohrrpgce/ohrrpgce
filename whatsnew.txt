@@ -8,12 +8,12 @@ Feb ??? 2027 [Naricorn]
       position [James]
     * In the map editor, in tilemap mode when you switch layers, there is a
       visual indication of which layer is selected. [James]
+    * Arrow keys move the battle cursor more intuitively [Ralph]
 
   *** Changes
 
   *** Bugfixes
-    * If battle targets were exactly 45° apart, cursor movement could be
-      strange including unreachable targets [Ralph]
+    * Battle targets exactly 45° apart could be unreachable by arrow keys [Ralph]
 
   *** Stuff Only Developers Will Notice
     * Subversion has been retired. The main upstream repo is now
